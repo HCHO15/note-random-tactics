@@ -3,191 +3,219 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>戦術対抗戦 Note ランダム記事</title>
+  <meta name="description" content="noteの#戦術対抗戦の記事をランダムに読むサイト">
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
-      font-family: sans-serif;
-      text-align: center;
-      padding: 40px 20px;
       margin: 0;
-      background: #f5f5f5;
-      color: #333;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      background: #f2f5fa;
+      color: #263247;
+      font-family: sans-serif;
     }
 
     .container {
-      max-width: 600px;
-      margin: 0 auto;
+      width: 100%;
+      max-width: 520px;
       background: white;
-      padding: 30px 20px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      border-radius: 20px;
+      padding: 32px 24px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+      text-align: center;
     }
 
     h1 {
-      font-size: 1.7rem;
-      margin-bottom: 10px;
+      font-size: 1.6rem;
+      margin: 0 0 12px;
+    }
+
+    .description {
+      color: #667085;
+      line-height: 1.7;
+      margin-bottom: 24px;
     }
 
     .tag {
-      color: #666;
-      margin-bottom: 25px;
+      display: inline-block;
+      color: #3468c0;
+      background: #eaf2ff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: bold;
+      margin-bottom: 24px;
     }
 
     button {
-      padding: 15px 25px;
-      font-size: 1.1rem;
+      width: 100%;
+      padding: 18px;
+      border: none;
+      border-radius: 12px;
+      background: #3868c8;
+      color: white;
+      font-size: 1.15rem;
       font-weight: bold;
       cursor: pointer;
-      border: none;
-      border-radius: 8px;
-      background: #41a5e8;
-      color: white;
-      transition: background 0.2s;
+      transition: 0.2s;
     }
 
     button:hover {
-      background: #2388ca;
+      background: #2854a9;
     }
 
     button:disabled {
-      background: #999;
+      background: #9caac0;
       cursor: wait;
     }
 
-    #status {
-      margin-top: 20px;
-      color: #666;
-      min-height: 1.5em;
+    .info {
+      margin-top: 24px;
+      font-size: 0.9rem;
+      color: #667085;
+      line-height: 1.8;
     }
 
-    #lastUpdated {
-      margin-top: 25px;
-      font-size: 0.85rem;
-      color: #888;
+    .error {
+      margin-top: 20px;
+      color: #c0392b;
+      font-size: 0.9rem;
+    }
+
+    footer {
+      margin-top: 28px;
+      font-size: 0.8rem;
+      color: #98a2b3;
     }
   </style>
 </head>
 <body>
-  <div class="container">
+  <main class="container">
     <h1>戦術対抗戦 Note ランダム記事</h1>
+
+    <p class="description">
+      #戦術対抗戦 の記事からランダムに1件選びます。
+      <br>
+      まだ読んでいない記事や、昔の記事に出会えるかもしれません。
+    </p>
+
     <div class="tag">#戦術対抗戦</div>
 
-    <button id="randomButton">
-      ランダム記事を読む
+    <button id="randomButton" disabled>
+      読み込み中...
     </button>
 
-    <div id="status"></div>
-    <div id="lastUpdated"></div>
-  </div>
+    <div class="info" id="info">
+      記事一覧を読み込んでいます。
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <footer>
+      記事の内容・掲載先はnoteの投稿者によるものです。
+    </footer>
+  </main>
 
   <script>
     const button = document.getElementById("randomButton");
-    const status = document.getElementById("status");
-    const lastUpdated = document.getElementById("lastUpdated");
+    const info = document.getElementById("info");
+    const error = document.getElementById("error");
 
-    let previousUrl = null;
+    let articles = [];
+    let lastSelected = null;
 
-    button.addEventListener("click", async () => {
-      // クリック直後に新しいタブを確保する。
-      // 非同期処理後にwindow.openするとポップアップブロック
-      // される可能性があるため、先に開いておく。
-      const newTab = window.open("about:blank", "_blank");
-
-      if (!newTab) {
-        status.textContent =
-          "新しいタブがブロックされました。ブラウザのポップアップ設定をご確認ください。";
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = "記事を選択しています…";
-      status.textContent = "";
-
+    async function loadArticles() {
       try {
-        const response = await fetch("articles.json", {
-          cache: "no-store"
-        });
+        const response = await fetch("./articles.json?v=" + Date.now());
 
         if (!response.ok) {
-          throw new Error("articles.jsonの取得に失敗しました");
+          throw new Error("記事一覧の取得に失敗しました");
         }
 
-        const articles = await response.json();
+        const data = await response.json();
 
-        // note.comの有効なURLだけを抽出
-        const validArticles = articles.filter(article =>
-          article.url &&
+        if (!Array.isArray(data)) {
+          throw new Error("記事データの形式が正しくありません");
+        }
+
+        articles = data.filter(article =>
+          article &&
           typeof article.url === "string" &&
           article.url.startsWith("https://note.com/")
         );
 
-        if (validArticles.length === 0) {
-          throw new Error("有効な記事が見つかりません");
+        if (articles.length === 0) {
+          info.textContent = "記事がまだ登録されていません。";
+          button.textContent = "記事がありません";
+          return;
         }
 
-        // 前回と同じ記事を避ける
-        let candidates = validArticles;
-
-        if (
-          previousUrl &&
-          validArticles.length > 1
-        ) {
-          candidates = validArticles.filter(
-            article => article.url !== previousUrl
-          );
-        }
-
-        // 均等確率でランダム選択
-        const selected =
-          candidates[Math.floor(Math.random() * candidates.length)];
-
-        previousUrl = selected.url;
-
-        // 新しいタブをnote記事へ移動
-        newTab.location.href = selected.url;
-
-        status.textContent = "新しいタブで記事を開きました。";
-
-      } catch (error) {
-        console.error(error);
-
-        // 選択に失敗した場合は空のタブを閉じる
-        newTab.close();
-
-        status.textContent =
-          "記事の取得に失敗しました。時間をおいて再度お試しください。";
-      } finally {
         button.disabled = false;
         button.textContent = "ランダム記事を読む";
-      }
-    });
 
-    // 最終更新日時を表示
-    async function loadMetadata() {
-      try {
-        const response = await fetch("metadata.json", {
-          cache: "no-store"
-        });
+        const updated = articles.reduce((latest, article) => {
+          const date = article.updated_at || article.collected_at || "";
+          return date > latest ? date : latest;
+        }, "");
 
-        if (!response.ok) {
-          throw new Error("metadata.jsonの取得に失敗しました");
-        }
+        info.textContent =
+          "収集記事数：" + articles.length.toLocaleString() + "件";
 
-        const metadata = await response.json();
+        // 収集日時は別ファイルのメタデータを使う
+        loadMetadata();
 
-        if (metadata.last_updated) {
-          lastUpdated.textContent =
-            "記事データ最終更新：" + metadata.last_updated;
-        }
-      } catch (error) {
-        console.error(error);
-        lastUpdated.textContent =
-          "最終更新日時を取得できませんでした";
+      } catch (e) {
+        error.textContent = e.message;
+        info.textContent = "記事一覧を読み込めませんでした。";
       }
     }
 
-    loadMetadata();
+    async function loadMetadata() {
+      try {
+        const response = await fetch("./metadata.json?v=" + Date.now());
+
+        if (!response.ok) return;
+
+        const meta = await response.json();
+
+        if (meta.last_updated) {
+          info.textContent +=
+            "\n最終更新：" +
+            new Date(meta.last_updated).toLocaleString("ja-JP");
+        }
+      } catch (e) {
+        // メタデータがない場合もサイト自体は利用可能
+      }
+    }
+
+    button.addEventListener("click", () => {
+      if (articles.length === 0) return;
+
+      let candidates = articles;
+
+      if (articles.length > 1 && lastSelected !== null) {
+        candidates = articles.filter(
+          article => article.url !== lastSelected
+        );
+      }
+
+      const selected =
+        candidates[Math.floor(Math.random() * candidates.length)];
+
+      lastSelected = selected.url;
+
+      // 新しいタブで記事を開く
+      window.open(selected.url, "_blank");
+    });
+
+    loadArticles();
   </script>
 </body>
 </html>
