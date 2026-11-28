@@ -1,69 +1,223 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<title>移行のお知らせ</title>
-<style>
-  body {
-    margin: 0;
-    padding: 0;
-    font-family: system-ui, sans-serif;
-    background: rgba(0,0,0,0.55);
-    height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    overflow: hidden; /* スクロール禁止 */
-  }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>戦術対抗戦 Note ランダム記事</title>
+  <meta name="description" content="noteの#戦術対抗戦の記事をランダムに読むサイト">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
 
-  #migrationModal {
-    background: #fff;
-    padding: 24px;
-    border-radius: 10px;
-    width: 360px;
-    max-width: 90%;
-    box-shadow: 0 0 12px rgba(0,0,0,0.35);
-    text-align: left;
-    font-size: 15px;
-  }
-
-  #migrationModal h3 {
-    margin-top: 0;
-    font-size: 18px;
-  }
-
-  #migrationModal a {
-    color: #1e88e5;
-    word-break: break-all;
-  }
-
-  /* ダークモード対応（任意） */
-  @media (prefers-color-scheme: dark) {
     body {
-      background: rgba(0,0,0,0.7);
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      background: #f2f5fa;
+      color: #263247;
+      font-family: sans-serif;
     }
-    #migrationModal {
-      background: #222;
-      color: #eee;
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      background: white;
+      border-radius: 20px;
+      padding: 32px 24px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+      text-align: center;
     }
-  }
-</style>
+
+    h1 {
+      font-size: 1.6rem;
+      margin: 0 0 12px;
+    }
+
+    .description {
+      color: #667085;
+      line-height: 1.7;
+      margin-bottom: 24px;
+    }
+
+    .tag {
+      display: inline-block;
+      color: #3468c0;
+      background: #eaf2ff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: bold;
+      margin-bottom: 24px;
+    }
+
+    button {
+      width: 100%;
+      padding: 18px;
+      border: none;
+      border-radius: 12px;
+      background: #3868c8;
+      color: white;
+      font-size: 1.15rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      background: #2854a9;
+    }
+
+    button:disabled {
+      background: #9caac0;
+      cursor: wait;
+    }
+
+    .info {
+      margin-top: 24px;
+      font-size: 0.9rem;
+      color: #667085;
+      line-height: 1.8;
+    }
+
+    .error {
+      margin-top: 20px;
+      color: #c0392b;
+      font-size: 0.9rem;
+    }
+
+    footer {
+      margin-top: 28px;
+      font-size: 0.8rem;
+      color: #98a2b3;
+    }
+  </style>
 </head>
-
 <body>
+  <main class="container">
+    <h1>戦術対抗戦 Note ランダム記事</h1>
 
-<div id="migrationModal">
-  <h3>お知らせ</h3>
-  <p>このツールは以下のページに移行しました。</p>
-  <p>
-    <a href="https://hcho15.github.io/pvpmap/" target="_blank" rel="noopener">
-      https://hcho15.github.io/pvpmap/
-    </a>
-  </p>
-  <p style="margin-top: 12px; font-size: 13px; opacity: 0.8;">
-    新しいページを開いてご利用ください。
-  </p>
-</div>
+    <p class="description">
+      #戦術対抗戦 の記事からランダムに1件選びます。
+      <br>
+      まだ読んでいない記事や、昔の記事に出会えるかもしれません。
+    </p>
 
+    <div class="tag">#戦術対抗戦</div>
+
+    <button id="randomButton" disabled>
+      読み込み中...
+    </button>
+
+    <div class="info" id="info">
+      記事一覧を読み込んでいます。
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <footer>
+      記事の内容・掲載先はnoteの投稿者によるものです。
+    </footer>
+  </main>
+
+  <script>
+    const button = document.getElementById("randomButton");
+    const info = document.getElementById("info");
+    const error = document.getElementById("error");
+
+    let articles = [];
+    let lastSelected = null;
+
+    async function loadArticles() {
+      try {
+        const response = await fetch("./articles.json?v=" + Date.now());
+
+        if (!response.ok) {
+          throw new Error("記事一覧の取得に失敗しました");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("記事データの形式が正しくありません");
+        }
+
+        articles = data.filter(article =>
+          article &&
+          typeof article.url === "string" &&
+          article.url.startsWith("https://note.com/")
+        );
+
+        if (articles.length === 0) {
+          info.textContent = "記事がまだ登録されていません。";
+          button.textContent = "記事がありません";
+          return;
+        }
+
+        button.disabled = false;
+        button.textContent = "ランダム記事を読む";
+
+        const updated = articles.reduce((latest, article) => {
+          const date = article.updated_at || article.collected_at || "";
+          return date > latest ? date : latest;
+        }, "");
+
+        info.textContent =
+          "収集記事数：" + articles.length.toLocaleString() + "件";
+
+        // 収集日時は別ファイルのメタデータを使う
+        loadMetadata();
+
+      } catch (e) {
+        error.textContent = e.message;
+        info.textContent = "記事一覧を読み込めませんでした。";
+      }
+    }
+
+    async function loadMetadata() {
+      try {
+        const response = await fetch("./metadata.json?v=" + Date.now());
+
+        if (!response.ok) return;
+
+        const meta = await response.json();
+
+        if (meta.last_updated) {
+          info.textContent +=
+            "\\n最終更新：" +
+            new Date(meta.last_updated).toLocaleString("ja-JP");
+        }
+      } catch (e) {
+        // メタデータがない場合もサイト自体は利用可能
+      }
+    }
+
+    button.addEventListener("click", () => {
+      if (articles.length === 0) return;
+
+      let candidates = articles;
+
+      if (articles.length > 1 && lastSelected !== null) {
+        candidates = articles.filter(
+          article => article.url !== lastSelected
+        );
+      }
+
+      const selected =
+        candidates[Math.floor(Math.random() * candidates.length)];
+
+      lastSelected = selected.url;
+
+      button.disabled = true;
+      button.textContent = "記事へ移動します...";
+
+      window.location.href = selected.url;
+    });
+
+    loadArticles();
+  </script>
 </body>
 </html>
